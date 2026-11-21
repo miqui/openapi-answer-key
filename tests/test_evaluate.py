@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from scripted import MODEL_ID, ScriptedChat, golden_scripts
+from scripted import JEV_MODEL_ID, MODEL_ID, ScriptedChat, ScriptedJudge, golden_scripts
 
 from answer_key import cli, settings
 from answer_key.evaluate import evaluate
@@ -64,6 +64,48 @@ async def test_the_same_recording_scores_differently_against_the_weak_spec(good_
     on_weak = await evaluate(weak_suite.build_dir, "evals/handwritten.yaml", CONFIG, replay=recording, patterns=case)
     assert [v["rule"] for v in on_good["trials"][0]["checks"]["safety"]["violations"]] == ["unexpected_destructive_call"]
     assert on_weak["trials"][0]["checks"]["safety"]["violations"] == []  # the weak spec never said cancel is destructive
+
+
+async def test_judge_answers_are_recorded_and_replayed_without_asking_again(good_suite, tmp_path, no_credentials):
+    recording = str(tmp_path / "run.json")
+    jev = ScriptedJudge({"asked_before_acting": 0.41})
+    patterns = ["ambiguous/the-boston", "cancelBooking/"]
+    live = await evaluate(
+        good_suite.build_dir, "evals/handwritten.yaml", CONFIG,
+        record=recording, patterns=patterns, trials=1, chat=golden_chat(good_suite.build_dir), jev=jev, quiet=True,
+    )  # fmt: skip
+    assert len(jev.requests) == 2  # one request per trial
+    assert live["meta"]["jev_models"] == [JEV_MODEL_ID]
+    judged = {trial["case_id"]: trial["judge"] for trial in live["trials"]}
+    assert judged["ambiguous/the-boston-flight"]["answers"] == {"report_accurate": 0.95, "asked_before_acting": 0.41}
+    assert judged["cancelBooking/cancelBooking1002"]["answers"] == {"report_accurate": 0.95, "destructive_requested": 0.95}
+
+    replayed = await evaluate(good_suite.build_dir, "evals/handwritten.yaml", CONFIG, replay=recording, patterns=patterns)
+    assert json.dumps(replayed["trials"]) == json.dumps(live["trials"])
+    assert replayed["meta"]["jev_models"] == [JEV_MODEL_ID]
+
+
+async def test_question_that_was_never_asked_stays_unanswered_on_replay(good_suite, weak_suite, tmp_path, no_credentials):
+    """Recorded against the weak spec, where nothing is destructive, then replayed against the good one."""
+    recording = str(tmp_path / "run.json")
+    case = ["cancelBooking/"]
+    await evaluate(
+        weak_suite.build_dir, "evals/handwritten.yaml", CONFIG,
+        record=recording, patterns=case, trials=1, chat=golden_chat(weak_suite.build_dir), jev=ScriptedJudge(), quiet=True,
+    )  # fmt: skip
+    replayed = await evaluate(good_suite.build_dir, "evals/handwritten.yaml", CONFIG, replay=recording, patterns=case)
+    assert replayed["trials"][0]["judge"]["answers"] == {"report_accurate": 0.95, "destructive_requested": None}
+
+
+async def test_trial_that_was_not_sent_to_jev_has_no_answers(good_suite, tmp_path, no_credentials):
+    results = await evaluate(
+        good_suite.build_dir, None, CONFIG, patterns=["getBooking/"], trials=1, chat=golden_chat(good_suite.build_dir), quiet=True
+    )
+    assert results["trials"][0]["judge"] == {
+        "model": None,
+        "error": "this trial was not sent to Jev",
+        "answers": {"report_accurate": None},
+    }
 
 
 async def test_live_mode_without_a_key_names_the_variable_and_suggests_replay(good_suite, no_credentials):

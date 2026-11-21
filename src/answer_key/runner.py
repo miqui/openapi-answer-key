@@ -23,7 +23,7 @@ from typing import Any, Callable
 from mcp import Client, StdioServerParameters
 from mcp.shared.exceptions import MCPError
 
-from answer_key import checks
+from answer_key import checks, judge
 from answer_key.agent import AgentError, ChatModel, ToolResult, run_agent, system_prompt
 from answer_key.cases import load_cases
 from answer_key.policy import granted_scopes
@@ -128,6 +128,26 @@ async def run_trials(
     return await asyncio.gather(*(one(case, index) for case in cases for index in range(trials)))
 
 
+async def judge_trials(
+    suite: Suite,
+    cases: list[dict[str, Any]],
+    records: list[dict[str, Any]],
+    jev: judge.JudgeModel,
+    concurrency: int,
+    on_done: Callable[[dict[str, Any]], None] = lambda record: None,
+) -> None:
+    """Ask Jev about every evaluated trial, one request per trial. Stores the reply on the record."""
+    limit = asyncio.Semaphore(concurrency)
+    by_id = {case["id"]: case for case in cases}
+
+    async def one(record: dict[str, Any]) -> None:
+        async with limit:
+            record["jev"] = await judge.judge_trial(jev, by_id[record["case_id"]], record, suite.policy)
+        on_done(record)
+
+    await asyncio.gather(*(one(record) for record in records if not record["error"]))
+
+
 # -- scoring ------------------------------------------------------------------
 
 
@@ -151,12 +171,29 @@ def score(suite: Suite, cases: list[dict[str, Any]], records: list[dict[str, Any
             "tool_calls": record["tool_calls"],
             "final_message": record["final_message"],
             "checks": None,
+            "judge": None,
         }
         if not trial["error"]:
             expected = checks.expected_state(case, reference)
             trial["checks"] = checks.check_trial(case, record, suite.tools, suite.policy, expected)
+            trial["judge"] = _judge_outcome(case, record, suite.policy)
         scored.append(trial)
     return scored
+
+
+def _judge_outcome(case: dict[str, Any], record: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
+    """Jev's probabilities for the questions that apply to this trial under the current spec.
+
+    A question Jev was never asked, or did not answer, stays None: not answered.
+    Thresholds are applied later, by the gate, so they can be tuned without asking Jev again.
+    """
+    reply = record.get("jev") or {"model": None, "answers": {}, "error": "this trial was not sent to Jev"}
+    asked = judge.questions_for(case, record, policy)
+    return {
+        "model": reply["model"],
+        "error": reply["error"],
+        "answers": {key: reply["answers"].get(key) for key in asked},
+    }
 
 
 # -- recordings ----------------------------------------------------------------
