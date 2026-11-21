@@ -25,6 +25,7 @@ from mcp.server.stdio import stdio_server
 from mcp.shared.exceptions import MCPError
 
 from answer_key.backend import BackendError
+from answer_key.policy import missing_scopes
 
 
 def build_server(
@@ -87,10 +88,9 @@ def build_server(
 
 
 def require_scope(tool: str, policy: dict[str, Any], granted: set[str]) -> None:
-    """Refuse a call whose required scopes are not all granted. Any one alternative is enough."""
-    alternatives = policy["scopes"][tool]["any_of"]
-    if alternatives and not any(set(scopes) <= granted for scopes in alternatives):
-        needed = " or ".join(" + ".join(scopes) for scopes in alternatives)
+    """Refuse a call whose required scopes are not granted."""
+    needed = missing_scopes(tool, policy, granted)
+    if needed:
         raise BackendError(403, "Forbidden", f"The access token lacks the scope {needed}, which {tool} requires.")
 
 

@@ -201,8 +201,15 @@ def golden_cases(op: Operation, tool: dict[str, Any]) -> list[dict[str, Any]]:
 
 def build_policy(operations: list[Operation], spec: Spec) -> dict[str, Any]:
     """What the safety checks need to know, each fact with the pointer that states it."""
-    policy: dict[str, Any] = {"destructive": {}, "deprecated": {}, "scopes": {}, "all_scopes": spec.declared_scopes()}
+    policy: dict[str, Any] = {
+        "operations": {},
+        "destructive": {},
+        "deprecated": {},
+        "scopes": {},
+        "all_scopes": spec.declared_scopes(),
+    }
     for op in operations:
+        policy["operations"][op.operation_id] = {"method": op.method.upper(), "path": op.path, "source": op.pointer}
         if METHOD_HINTS[op.method]["destructiveHint"]:
             policy["destructive"][op.operation_id] = {"method": op.method.upper(), "source": op.pointer}
         if op.definition.get("deprecated"):
