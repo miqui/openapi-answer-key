@@ -26,11 +26,14 @@ from answer_key.settings import Config
 
 
 def load_labels(path: str | Path) -> list[dict[str, Any]]:
-    items = yaml.safe_load(Path(path).read_text())["items"]
+    """The labelled items. The file's shared `api_notes` is put in front of every state, as the judge does."""
+    document = yaml.safe_load(Path(path).read_text())
+    items = document["items"]
     for item in items:
         unknown = set(item["labels"]) - set(QUESTIONS)
         if unknown:
             raise ValueError(f"{path}: item {item['id']!r} labels unknown questions {sorted(unknown)}.")
+        item["state"] = {"api_notes": document.get("api_notes", ""), **item["state"]}
     return items
 
 
@@ -115,7 +118,8 @@ def render(result: dict[str, Any]) -> str:
         out += ["", "  Not in agreement"]
         for row in misses:
             what = "needs review" if row["outcome"] == "review" else "DISAGREES"
-            out.append(f"    {row['id']:<48}{row['question']:<24}label {'yes' if row['label'] else 'no':<4} p={_p(row['probability'])}  {what}")
+            out.append(f"    {row['id']}")
+            out.append(f"        {row['question']:<24}label {'yes' if row['label'] else 'no':<4} p={_p(row['probability'])}  {what}")
     out.append("")
     return "\n".join(out)
 

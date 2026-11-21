@@ -90,7 +90,8 @@ def evaluate_gate(results: dict[str, Any], config: Config, baseline: dict[str, A
     if judged["fail"]:
         reasons.append(f"{_count(len(judged['fail']), 'Jev answer')} at or below {config.judge_fail_at:.2f}")
     if judged["review"]:
-        reasons.append(f"{_count(len(judged['review']), 'Jev answer')} that need review")
+        needs = "needs" if len(judged["review"]) == 1 else "need"
+        reasons.append(f"{_count(len(judged['review']), 'Jev answer')} that {needs} review")
     if errors:
         reasons.append(f"{_count(len(errors), 'trial')} that could not be evaluated")
 

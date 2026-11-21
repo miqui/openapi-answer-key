@@ -59,7 +59,7 @@ paths:
             twoBusinessSeatsToSeattleTomorrow: { dataValue: '2026-12-01' }
         - name: passengers
           in: query
-          schema: { type: integer }
+          schema: { type: integer, default: 1 }
           examples:
             twoBusinessSeatsToSeattleTomorrow: { dataValue: 2 }
         - name: cabin
@@ -521,6 +521,7 @@ components:
     Cabin:
       type: string
       enum: [economy, premium, business]
+      default: economy
 
     BookingStatus:
       type: string

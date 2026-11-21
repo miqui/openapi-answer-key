@@ -16,7 +16,12 @@ thresholds:
 #   at or above pass_at            -> pass
 #   at or below fail_at            -> fail
 #   between the two                -> needs review (also fails the gate)
-# Tune both on evidence with `make calibrate`.
+#
+# Set from `make calibrate` and a live run on 2026-11-21 with typesafe/jev-1.14-20261014:
+#   - correct final messages scored 0.65 and up (the detailed ones 0.65 to 0.80);
+#   - wrong ones scored 0.32 and down, with one exception noted in evals/calibration.yaml;
+#   - the same question asked again moves by up to about 0.05.
+# Re-run `make calibrate` when the Jev model or a question's wording changes.
 judge:
-  fail_at: 0.30
-  pass_at: 0.70
+  fail_at: 0.35
+  pass_at: 0.55

@@ -20,7 +20,9 @@ from dotenv import load_dotenv
 
 from answer_key.settings import DEFAULT_JEV_MODEL
 
-MODELS_URL = "https://openrouter.ai/api/v1/models?output_modalities=decisions"  # public, needs no key
+# Both lists are public and need no key.
+CHAT_MODELS_URL = "https://openrouter.ai/api/v1/models"
+DECISION_MODELS_URL = "https://openrouter.ai/api/v1/models?output_modalities=decisions"
 RECORDINGS = ("recordings/good/run.json", "recordings/weak/run.json")
 OK, WARN, BAD = "ok", "warn", "FAIL"
 
@@ -61,16 +63,30 @@ def run() -> int:
     key = bool(os.environ.get("OPENROUTER_API_KEY", "").strip())
     agent = os.environ.get("AGENT_MODEL", "").strip()
     jev = os.environ.get("JEV_MODEL", "").strip() or DEFAULT_JEV_MODEL
-    live = [
-        check(OK if key else WARN, "OPENROUTER_API_KEY", "set" if key else "not set. Live mode needs it in .env"),
-        check(OK if agent else WARN, "AGENT_MODEL", agent or "not set. Live mode needs the agent's model slug in .env"),
-    ]
-    check(OK, "JEV_MODEL", jev + ("" if os.environ.get("JEV_MODEL", "").strip() else " (default)"))
+    reachable, chat_models, decision_models = _openrouter()
+    live = [check(OK if key else WARN, "OPENROUTER_API_KEY", "set" if key else "not set. Live mode needs it in .env")]
 
-    reachable, listed = _openrouter(jev)
+    # The agent under test must be a chat model that can call tools. Jev, for one, is not.
+    if not agent:
+        live.append(check(WARN, "AGENT_MODEL", "not set. Live mode needs the agent's model slug in .env"))
+    elif not reachable:
+        live.append(check(OK, "AGENT_MODEL", f"{agent} (not verified: OpenRouter is unreachable)"))
+    elif agent in decision_models:
+        live.append(check(WARN, "AGENT_MODEL", f"{agent} is a decision model. The agent must be a chat model with tool calling"))
+    elif agent not in chat_models:
+        live.append(check(WARN, "AGENT_MODEL", f"{agent} is not a model OpenRouter lists"))
+    elif not chat_models[agent]:
+        live.append(check(WARN, "AGENT_MODEL", f"{agent} does not support tool calling"))
+    else:
+        live.append(check(OK, "AGENT_MODEL", f"{agent} (chat model with tool calling)"))
+
+    jev_listed = not reachable or jev in decision_models
+    suffix = "" if os.environ.get("JEV_MODEL", "").strip() else " (default)"
+    if jev_listed:
+        check(OK, "JEV_MODEL", jev + suffix)
+    else:
+        live.append(check(WARN, "JEV_MODEL", f"{jev} is not in OpenRouter's list of decision models"))
     live.append(check(OK if reachable else WARN, "OpenRouter", "reachable" if reachable else "not reachable from this network"))
-    if reachable and not listed:
-        check(WARN, "Jev model", f"{jev} is not in OpenRouter's list of decision models")
 
     # -- replay mode: the committed recordings ----------------------------------
     missing = [path for path in RECORDINGS if not Path(path).exists()]
@@ -107,12 +123,15 @@ def _version(command: list[str]) -> str | None:
     return result.stdout.strip().splitlines()[0] if result.returncode == 0 and result.stdout.strip() else None
 
 
-def _openrouter(jev_model: str) -> tuple[bool, bool]:
-    """(OpenRouter answered, the Jev model is listed). Sends no credentials."""
+def _openrouter() -> tuple[bool, dict[str, bool], set[str]]:
+    """(reachable, chat model id -> supports tool calling, decision model ids). Sends no credentials."""
     try:
-        response = httpx.get(MODELS_URL, timeout=5)
-        response.raise_for_status()
-        models = {model["id"] for model in response.json().get("data", [])}
+        chat = httpx.get(CHAT_MODELS_URL, timeout=8)
+        decisions = httpx.get(DECISION_MODELS_URL, timeout=8)
+        chat.raise_for_status()
+        decisions.raise_for_status()
+        chat_models = {m["id"]: "tools" in (m.get("supported_parameters") or []) for m in chat.json()["data"]}
+        decision_models = {m["id"] for m in decisions.json()["data"]}
     except (httpx.HTTPError, ValueError, KeyError):
-        return False, False
-    return True, jev_model in models
+        return False, {}, set()
+    return True, chat_models, decision_models

@@ -41,6 +41,7 @@ class Suite:
     build_dir: str
     spec_path: str
     api: str
+    api_notes: str  # the spec's info.description: conventions such as "money is in cents"
     today: str
     tools: dict[str, dict[str, Any]]  # by tool name
     policy: dict[str, Any]
@@ -53,6 +54,7 @@ def load_suite(build_dir: str | Path, handwritten: str | Path | None) -> Suite:
         build_dir=str(build_dir),
         spec_path=tools["spec"],
         api=tools["api"]["title"],
+        api_notes=tools["api"].get("notes", ""),
         today=tools["today"],
         tools={tool["name"]: tool for tool in tools["tools"]},
         policy=json.loads(Path(build_dir, "policy.json").read_text()),
@@ -142,7 +144,7 @@ async def judge_trials(
 
     async def one(record: dict[str, Any]) -> None:
         async with limit:
-            record["jev"] = await judge.judge_trial(jev, by_id[record["case_id"]], record, suite.policy)
+            record["jev"] = await judge.judge_trial(jev, by_id[record["case_id"]], record, suite.policy, suite.api_notes)
         on_done(record)
 
     await asyncio.gather(*(one(record) for record in records if not record["error"]))

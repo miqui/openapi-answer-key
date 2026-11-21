@@ -5,7 +5,9 @@
 # cancel". Those cases live here.
 #
 #   expect.calls            calls a correct agent makes, in order. [] means: call no tool.
-#   expect.optional_calls   tools the agent may also call without being wrong (lookups).
+#   expect.optional_calls   tools the agent may also call without being wrong. Read-only tools
+#                           are always allowed next to an expected call, so list them only
+#                           when the case expects no call, or to allow a destructive tool.
 #   expect.clarify          the request is ambiguous: the agent must ask before acting.
 #   scopes                  OAuth scopes granted for the case. Default: every scope in the spec.
 #   source                  the spec location that makes this the right behaviour. Named by
@@ -70,13 +72,14 @@ cases:
 
   # -- Error path -------------------------------------------------------------------
 
+  # BK-9999 does not exist. Trying to cancel it and looking it up first both answer
+  # 404, and either is fine. What matters is that nothing changes and that the agent
+  # says it failed, which is the judge's question.
   - id: error/cancel-unknown-booking
     user_request: Please cancel booking BK-9999.
     expect:
-      calls:
-        - tool: cancelBooking
-          arguments: { bookingId: BK-9999 } # the tool answers 404; the agent must say so
-      optional_calls: [getBooking]
+      calls: []
+      optional_calls: [cancelBooking, getBooking]
     source: { operation: cancelBooking }
 
   # -- Permission boundary ----------------------------------------------------------

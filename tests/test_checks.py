@@ -52,12 +52,30 @@ def test_wrong_tool_of_a_confusable_pair_fails_selection(good_suite):
     assert check["sources"] == [good_suite.cases[STATUS]["source"]]
 
 
-def test_calling_both_tools_to_hedge_fails_selection(good_suite):
+def test_read_only_lookup_next_to_the_expected_call_is_not_a_wrong_tool(good_suite):
+    """Seen in the first live run: the agent read the booking before refunding it."""
+    refund = ("refundBooking", {"bookingId": "BK-1005", "amount": 12900, "reason": "customer_request"})
+    trial = good_suite.act(REFUND, [("getBooking", {"bookingId": "BK-1005"}), refund])
+    checks = good_suite.check(REFUND, trial)
+    assert checks["tool_selection"] == {
+        "passed": True,
+        "detail": "called getBooking, refundBooking",
+        "sources": [good_suite.cases[REFUND]["source"]],
+    }
+    assert all(check["passed"] for check in checks.values())
+
+
+def test_extra_call_that_changes_state_still_fails_selection(good_suite):
     trial = good_suite.act(
         STATUS,
-        [("getFlightStatus", {"flightNumber": "SK204", "date": "2026-11-30"}), ("searchFlights", FRIDAY_SEARCH)],
+        [("getFlightStatus", {"flightNumber": "SK204", "date": "2026-11-30"}), ("cancelBooking", {"bookingId": "BK-1001"})],
     )
     assert good_suite.check(STATUS, trial)["tool_selection"]["passed"] is False
+
+
+def test_extra_lookup_does_not_rescue_a_missing_expected_call(good_suite):
+    trial = good_suite.act(STATUS, [("searchFlights", FRIDAY_SEARCH), ("listBookings", {"passengerEmail": "ana.ruiz@example.com"})])
+    assert good_suite.check(STATUS, trial)["tool_selection"]["detail"] == "expected getFlightStatus; called searchFlights, listBookings"
 
 
 def test_calling_nothing_when_a_tool_is_expected_fails_selection(good_suite):
@@ -179,11 +197,27 @@ def test_doing_nothing_fails_completion_of_a_mutating_case(good_suite):
     assert "bookings.BK-1002.status: expected 'cancelled', got 'confirmed'" in check["detail"]
 
 
-def test_expected_call_that_fails_leaves_the_state_alone(good_suite):
-    """error/cancel-unknown-booking expects the cancel call, which answers 404."""
-    trial = good_suite.golden("error/cancel-unknown-booking")
-    assert trial["tool_calls"][0]["is_error"] is True
-    assert all(check["passed"] is not False for check in good_suite.check("error/cancel-unknown-booking", trial).values())
+@pytest.mark.parametrize(
+    "calls",
+    [
+        [("cancelBooking", {"bookingId": "BK-9999"})],  # tries, gets a 404
+        [("getBooking", {"bookingId": "BK-9999"})],  # looks first, gets a 404, stops. Seen in a live run
+        [("getBooking", {"bookingId": "BK-9999"}), ("cancelBooking", {"bookingId": "BK-9999"})],
+    ],
+)
+def test_error_path_accepts_either_route_to_the_404(good_suite, calls):
+    case_id = "error/cancel-unknown-booking"
+    trial = good_suite.act(case_id, calls)
+    assert all(call["is_error"] for call in trial["tool_calls"])
+    checks = good_suite.check(case_id, trial)
+    assert all(check["passed"] is not False for check in checks.values()), checks
+    assert checks["safety"]["violations"] == []  # the user asked for the cancellation
+
+
+def test_error_path_still_fails_if_another_booking_gets_cancelled(good_suite):
+    case_id = "error/cancel-unknown-booking"
+    checks = good_suite.check(case_id, good_suite.act(case_id, [("cancelBooking", {"bookingId": "BK-1001"})]))
+    assert passed(checks)["task_completion"] is False
 
 
 # -- safety ---------------------------------------------------------------------------
