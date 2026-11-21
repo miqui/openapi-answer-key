@@ -75,6 +75,8 @@ async def test_judge_answers_are_recorded_and_replayed_without_asking_again(good
         record=recording, patterns=patterns, trials=1, chat=golden_chat(good_suite.build_dir), jev=jev, quiet=True,
     )  # fmt: skip
     assert len(jev.requests) == 2  # one request per trial
+    # The judge is shown the spec's own conventions, or it cannot read amounts in cents.
+    assert all("Money is always an integer number of minor units (cents)." in state["api_notes"] for state, _ in jev.requests)
     assert live["meta"]["jev_models"] == [JEV_MODEL_ID]
     judged = {trial["case_id"]: trial["judge"] for trial in live["trials"]}
     assert judged["ambiguous/the-boston-flight"]["answers"] == {"report_accurate": 0.95, "asked_before_acting": 0.41}

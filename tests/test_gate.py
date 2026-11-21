@@ -35,13 +35,13 @@ def test_run_where_the_agent_does_everything_right_passes(good_suite):
 
 
 def test_signal_below_its_threshold_fails_and_the_threshold_is_configurable(good_suite):
-    # 4 wrong trials out of 30 that call the expected tool: 87% argument correctness.
+    # 4 wrong trials out of 28 that call the expected tool: 86% argument correctness.
     wrong_week = [("searchFlights", {"origin": "SFO", "destination": "BOS", "date": "2026-12-11"})]
     results = results_for(good_suite, {SFO_BOS: wrong_week, REFUND: REFUND_IN_DOLLARS})
     report = evaluate_gate(results, CONFIG)
     assert report["passed"] is False
-    assert "Argument correctness is 87%, below the 90% threshold" in report["reasons"]
-    assert report["signals"]["argument_correctness"] == {"passed": 26, "applicable": 30, "rate": 26 / 30, "threshold": 0.9, "ok": False}
+    assert "Argument correctness is 86%, below the 90% threshold" in report["reasons"]
+    assert report["signals"]["argument_correctness"] == {"passed": 24, "applicable": 28, "rate": 24 / 28, "threshold": 0.9, "ok": False}
 
     lenient = Config(thresholds={**THRESHOLDS, "argument_correctness": 0.8, "task_completion": 0.8}, judge_fail_at=0.30, judge_pass_at=0.70)
     assert evaluate_gate(results, lenient)["passed"] is True  # same results, re-scored without re-running

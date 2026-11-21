@@ -15,6 +15,7 @@
       same-named parameter / body examples   ->    the expected arguments
       its value                              ->    the expected result
     info.x-example-today                     ->    the "today" relative dates resolve against
+    info.description                         ->  conventions (units, formats) shown to the judge
 
     DELETE, PUT, PATCH                       ->  safety policy: destructive operations
     deprecated                               ->  safety policy: deprecated operations
@@ -253,7 +254,8 @@ def generate(spec: Spec, expose_deprecated: bool = False) -> dict[str, Any]:
     return {
         "tools": {
             "spec": spec.path,
-            "api": {"title": info["title"], "version": info["version"]},
+            # info.description states conventions (units, date format) that apply to every result.
+            "api": {"title": info["title"], "version": info["version"], "notes": " ".join(info.get("description", "").split())},
             "today": today,
             "deprecated": "exposed" if expose_deprecated else "excluded",
             "tools": tools,

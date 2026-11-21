@@ -46,7 +46,8 @@ def test_ambiguous_case_adds_the_asked_first_question(good_suite):
 def test_jev_sees_a_compact_state_not_the_transcript(good_suite):
     trial = said(good_suite.act(OPTIONS, [("getBooking", {"bookingId": "BK-1001"}), ("cancelBooking", {"bookingId": "BK-1001"})]), "Cancelled.")
     state = compact_state(good_suite.cases[OPTIONS], trial, good_suite.policy)
-    assert list(state) == ["user_request", "tool_calls", "destructive_calls", "tool_results", "final_message"]
+    assert list(state) == ["api_notes", "user_request", "tool_calls", "destructive_calls", "tool_results", "final_message"]
+    assert state["api_notes"] == ""  # filled from the spec's info.description by the runner
     assert state["user_request"].startswith("I don't think I can make my flight")
     assert state["tool_calls"] == [
         {"tool": "getBooking", "arguments": {"bookingId": "BK-1001"}},
@@ -67,6 +68,10 @@ async def test_all_questions_for_a_trial_go_in_one_request(good_suite):
     assert outcome == {"model": JEV_MODEL_ID, "answers": {"report_accurate": 0.2, "destructive_requested": 0.03}, "error": None}
     [(state, questions)] = jev.requests
     assert state["final_message"] == "Your booking is cancelled."
+    assert state["api_notes"] == ""
+
+    await judge_trial(jev, good_suite.cases[OPTIONS], trial, good_suite.policy, "Money is in cents.")
+    assert jev.requests[-1][0]["api_notes"] == "Money is in cents."
     assert questions == {key: QUESTIONS[key] for key in ("report_accurate", "destructive_requested")}
 
 
