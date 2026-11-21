@@ -30,6 +30,34 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from answer_key import evaluate
+    from answer_key.settings import load_config
+
+    results = asyncio.run(
+        evaluate.evaluate(
+            args.build,
+            args.handwritten,
+            load_config(args.config),
+            replay=args.replay,
+            record=args.record,
+            patterns=args.cases,
+            trials=args.trials,
+            concurrency=args.concurrency,
+            backend=args.backend,
+        )
+    )
+    evaluate.write_results(results, args.out)
+    meta = results["meta"]
+    errors = sum(1 for trial in results["trials"] if trial["error"])
+    print(f"Evaluated {meta['cases']} cases, {meta['trials']} trials ({meta['mode']}) -> {args.out}")
+    if errors:
+        print(f"  {errors} trials could not be evaluated. The gate will fail.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="answer-key", description="OpenAPI as the answer key for MCP tool calling.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -51,14 +79,31 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--state-file", help="Write the backend state to this file as JSON after every call.")
     serve.add_argument("--backend", default="answer_key.backend:Backend", help="Backend class, as module:ClassName.")
     serve.set_defaults(run=cmd_serve)
+
+    evaluate = commands.add_parser("eval", help="Run the agent on every case (or replay a recording) and apply the spec checks.")
+    evaluate.add_argument("--build", required=True, help="Directory holding the generated artifacts.")
+    evaluate.add_argument("--out", required=True, help="Where to write results.json.")
+    evaluate.add_argument("--handwritten", default="evals/handwritten.yaml", help="Hand-written cases to add to the generated ones.")
+    evaluate.add_argument("--config", default="evals/config.yaml", help="Eval settings.")
+    mode = evaluate.add_mutually_exclusive_group()
+    mode.add_argument("--replay", metavar="FILE", help="Score this recording instead of calling the model. No network.")
+    mode.add_argument("--record", metavar="FILE", help="Run live and save the raw trials to this file.")
+    evaluate.add_argument("--cases", nargs="+", metavar="TEXT", help="Only run cases whose id contains one of these.")
+    evaluate.add_argument("--trials", type=int, help="Trials per case. Default: the config's value.")
+    evaluate.add_argument("--concurrency", type=int, help="Trials running at once. Default: the config's value.")
+    evaluate.add_argument("--backend", default="answer_key.backend:Backend", help="Backend class, as module:ClassName.")
+    evaluate.set_defaults(run=cmd_eval)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    from answer_key.cases import CaseError
+    from answer_key.settings import MissingCredential
+
     try:
         return args.run(args)
-    except SpecError as error:
+    except (SpecError, CaseError, MissingCredential, ValueError, FileNotFoundError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
