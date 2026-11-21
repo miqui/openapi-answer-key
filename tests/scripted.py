@@ -36,3 +36,19 @@ def golden_scripts(cases: list[dict[str, Any]]) -> dict[str, list[tuple[str, dic
     return {
         case["user_request"]: [(call["tool"], call["arguments"]) for call in case["expect"]["calls"]] for case in cases
     }
+
+
+JEV_MODEL_ID = "test/scripted-jev"
+
+
+class ScriptedJudge:
+    """A stand-in for Jev: answers every question with a fixed probability and keeps what it was sent."""
+
+    def __init__(self, probabilities: dict[str, float | None] | None = None, default: float = 0.95):
+        self.probabilities = probabilities or {}
+        self.default = default
+        self.requests: list[tuple[Any, dict[str, Any]]] = []
+
+    async def ask(self, state: Any, questions: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        self.requests.append((state, questions))
+        return {"model": JEV_MODEL_ID, "answers": {key: self.probabilities.get(key, self.default) for key in questions}}
