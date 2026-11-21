@@ -79,3 +79,40 @@ def good_suite(good, tmp_path_factory):
 @pytest.fixture(scope="session")
 def weak_suite(weak, tmp_path_factory):
     return Suite(weak, tmp_path_factory.mktemp("weak"))
+
+
+def results_for(suite, behaviours=None, judge=None, trials=2, errors=()):
+    """A results dict for every case of `suite`, without starting servers or models.
+
+    behaviours   case id -> the (tool, arguments) calls the agent makes; other cases do the expected thing
+    judge        question -> probability Jev returns (default 0.95 for everything)
+    errors       case ids whose first trial could not be evaluated
+    """
+    from scripted import JEV_MODEL_ID, MODEL_ID
+
+    from answer_key import judge as judge_module
+    from answer_key import runner
+
+    behaviours, judge = behaviours or {}, judge or {}
+    run = runner.load_suite(suite.build_dir, "evals/handwritten.yaml")
+    records = []
+    for case in run.cases:
+        for index in range(trials):
+            record = suite.act(case["id"], behaviours[case["id"]]) if case["id"] in behaviours else suite.golden(case["id"])
+            record.update(case_id=case["id"], trial=index, error=None, agent_model=MODEL_ID, final_message="Done.")
+            if case["id"] in errors and index == 0:
+                record.update(error="OpenRouter chat completions failed after 3 attempts (HTTP 503).", tool_calls=[])
+            else:
+                asked = judge_module.questions_for(case, record, run.policy)
+                record["jev"] = {"model": JEV_MODEL_ID, "error": None, "answers": {key: judge.get(key, 0.95) for key in asked}}
+            records.append(record)
+    scored = runner.score(run, run.cases, records)
+    return {
+        "meta": {
+            "mode": "live", "recorded_at": "2026-11-21T12:00:00+00:00", "spec": run.spec_path, "build": run.build_dir,
+            "today": run.today, "cases": len(run.cases), "trials": len(scored),
+            "agent_models": [MODEL_ID], "jev_models": [JEV_MODEL_ID],
+            "policy": {"destructive": sorted(run.policy["destructive"]), "deprecated": sorted(run.policy["deprecated"])},
+        },
+        "trials": scored,
+    }  # fmt: skip

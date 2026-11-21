@@ -58,6 +58,25 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gate(args: argparse.Namespace) -> int:
+    import json
+    import os
+    from pathlib import Path
+
+    from answer_key import gate, scorecard
+    from answer_key.settings import load_config
+
+    results = json.loads(Path(args.results).read_text())
+    baseline = json.loads(Path(args.baseline).read_text()) if args.baseline and Path(args.baseline).exists() else None
+    report = gate.evaluate_gate(results, load_config(args.config), baseline)
+    if args.scorecard:
+        Path(args.scorecard).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.scorecard).write_text(scorecard.markdown(report, args.scorecard))
+    color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    print(scorecard.terminal(report, args.scorecard, color))
+    return 0 if report["passed"] else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="answer-key", description="OpenAPI as the answer key for MCP tool calling.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +112,13 @@ def build_parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--concurrency", type=int, help="Trials running at once. Default: the config's value.")
     evaluate.add_argument("--backend", default="answer_key.backend:Backend", help="Backend class, as module:ClassName.")
     evaluate.set_defaults(run=cmd_eval)
+
+    gate = commands.add_parser("gate", help="Apply the thresholds to a results file. Exits 1 when the gate fails.")
+    gate.add_argument("--results", required=True, help="results.json written by `eval`.")
+    gate.add_argument("--scorecard", help="Where to write the Markdown scorecard.")
+    gate.add_argument("--config", default="evals/config.yaml", help="Thresholds.")
+    gate.add_argument("--baseline", metavar="FILE", help="Another results.json to compare the signals with. Ignored if missing.")
+    gate.set_defaults(run=cmd_gate)
     return parser
 
 
