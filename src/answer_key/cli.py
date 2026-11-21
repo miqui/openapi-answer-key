@@ -77,6 +77,33 @@ def cmd_gate(args: argparse.Namespace) -> int:
     return 0 if report["passed"] else 1
 
 
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    import asyncio
+
+    import httpx
+
+    from answer_key import calibrate, runner
+    from answer_key.jev import Jev
+    from answer_key.settings import load_config, load_credentials
+
+    config = load_config(args.config)
+    items = calibrate.load_labels(args.labels)
+    if args.replay:
+        replies = calibrate.load(args.replay)
+    else:
+        credentials = load_credentials()
+
+        async def ask() -> dict:
+            async with httpx.AsyncClient() as http:
+                return await calibrate.ask_jev(items, Jev(credentials.api_key, credentials.jev_model, http))
+
+        replies = asyncio.run(ask())
+        if args.record:
+            calibrate.save(args.record, {"recorded_at": runner.now(), "jev_model_requested": credentials.jev_model}, replies)
+    print(calibrate.render(calibrate.report(items, replies, config)))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="answer-key", description="OpenAPI as the answer key for MCP tool calling.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -119,6 +146,14 @@ def build_parser() -> argparse.ArgumentParser:
     gate.add_argument("--config", default="evals/config.yaml", help="Thresholds.")
     gate.add_argument("--baseline", metavar="FILE", help="Another results.json to compare the signals with. Ignored if missing.")
     gate.set_defaults(run=cmd_gate)
+
+    calibrate = commands.add_parser("calibrate", help="Report how often Jev agrees with hand-labelled trials.")
+    calibrate.add_argument("--labels", default="evals/calibration.yaml", help="The hand-labelled trials.")
+    calibrate.add_argument("--config", default="evals/config.yaml", help="The judge thresholds to measure against.")
+    source = calibrate.add_mutually_exclusive_group()
+    source.add_argument("--replay", metavar="FILE", help="Use recorded Jev answers instead of asking. No network.")
+    source.add_argument("--record", metavar="FILE", help="Ask Jev and save its answers to this file.")
+    calibrate.set_defaults(run=cmd_calibrate)
     return parser
 
 
