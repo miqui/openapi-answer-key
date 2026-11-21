@@ -47,7 +47,7 @@ def test_ruleset_contains_exactly_the_agreed_rules():
 
     ruleset = yaml.safe_load((ROOT / ".openlint.yaml").read_text())
     assert set(ruleset["rules"]) == ALL_RULES
-    assert "extends" not in ruleset, "the built-in OpenAPI ruleset rejects openapi: 3.3.0"
+    assert "extends" not in ruleset, "the ruleset holds only the agreed rules, no built-in style rules"
     assert all(rule["severity"] == "error" for rule in ruleset["rules"].values())
 
 
