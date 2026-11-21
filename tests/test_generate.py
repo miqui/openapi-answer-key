@@ -103,7 +103,7 @@ def test_http_method_becomes_behaviour_hints(good, tool, read_only, destructive,
 
 def test_x_idempotent_can_also_switch_idempotency_off(tmp_path):
     spec = spec_from(tmp_path, """
-        openapi: 3.3.0
+        openapi: 3.2.0
         info: {title: t, version: '1'}
         paths:
           /counters/{id}:
@@ -133,7 +133,7 @@ def test_deprecation_notice_without_a_sunset_date(weak):
 
 def test_body_property_colliding_with_a_parameter_is_an_error(tmp_path):
     spec = spec_from(tmp_path, """
-        openapi: 3.3.0
+        openapi: 3.2.0
         info: {title: t, version: '1'}
         paths:
           /things/{id}:
@@ -154,7 +154,7 @@ def test_body_property_colliding_with_a_parameter_is_an_error(tmp_path):
 
 def test_operation_without_operation_id_is_an_error(tmp_path):
     spec = spec_from(tmp_path, """
-        openapi: 3.3.0
+        openapi: 3.2.0
         info: {title: t, version: '1'}
         paths:
           /things:
@@ -240,7 +240,7 @@ def test_deprecated_operation_gets_no_case(good):
 
 def test_example_missing_a_required_argument_is_an_error(tmp_path):
     spec = spec_from(tmp_path, """
-        openapi: 3.3.0
+        openapi: 3.2.0
         info: {title: t, version: '1'}
         paths:
           /things:
@@ -263,7 +263,7 @@ def test_example_missing_a_required_argument_is_an_error(tmp_path):
 
 def test_pre_3_2_example_value_is_accepted(tmp_path):
     spec = spec_from(tmp_path, """
-        openapi: 3.3.0
+        openapi: 3.2.0
         info: {title: t, version: '1'}
         paths:
           /things:
