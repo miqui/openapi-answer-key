@@ -1,0 +1,76 @@
+name: CI
+
+# lint -> generate -> unit tests -> evals -> gate, on the good spec.
+# The evals run live when the repository has an OpenRouter key, and from the
+# committed recording otherwise.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Repository secret and variable. Both empty on forks and when not configured.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      AGENT_MODEL: ${{ vars.AGENT_MODEL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+
+      - name: Install Node.js (the version in .node-version)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install Python packages from uv.lock
+        run: uv sync --locked
+
+      - name: Install the pinned OpenLint from package-lock.json
+        run: npm ci
+
+      - name: Lint
+        run: make lint SPEC=good
+
+      - name: Generate
+        run: make generate SPEC=good
+
+      - name: Unit tests
+        run: make test
+
+      - name: Evals (live with a key, replay without)
+        run: |
+          if [ -n "$OPENROUTER_API_KEY" ] && [ -n "$AGENT_MODEL" ]; then
+            echo "OpenRouter key found: running the evals live."
+            make eval SPEC=good
+          else
+            echo "No OpenRouter key: replaying recordings/good/run.json."
+            uv run answer-key eval --build build/good --out build/good/results.json --replay recordings/good/run.json
+          fi
+
+      - name: Gate
+        run: make gate SPEC=good
+
+      - name: Add the scorecard to the run summary
+        if: always()
+        run: |
+          if [ -f build/good/scorecard.md ]; then cat build/good/scorecard.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the scorecard and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scorecard-good
+          path: |
+            build/good/scorecard.md
+            build/good/results.json
+          if-no-files-found: ignore

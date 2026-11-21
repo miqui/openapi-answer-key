@@ -104,6 +104,12 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from answer_key import doctor
+
+    return doctor.run()
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="answer-key", description="OpenAPI as the answer key for MCP tool calling.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -154,6 +160,9 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--replay", metavar="FILE", help="Use recorded Jev answers instead of asking. No network.")
     source.add_argument("--record", metavar="FILE", help="Ask Jev and save its answers to this file.")
     calibrate.set_defaults(run=cmd_calibrate)
+
+    doctor = commands.add_parser("doctor", help="Check the toolchain, the environment and the network, and say whether to run live or replay.")
+    doctor.set_defaults(run=cmd_doctor)
     return parser
 
 
