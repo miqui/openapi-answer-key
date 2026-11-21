@@ -2,9 +2,9 @@
 #
 # Every rule is an error, so any finding fails the build.
 #
-# This ruleset deliberately has no `extends` and no `formats`. OpenLint 1.3.0's
-# built-in OpenAPI ruleset supports 2.0 through 3.2 and rejects `openapi: 3.3.0`,
-# while plain rules like these run on any document.
+# This ruleset has no `extends`: it holds only the rules below, not OpenLint's
+# general OpenAPI style rules. It has no `formats` either, so the rules run on
+# any OpenAPI version.
 
 functionsDir: lint/functions
 functions: [distinctSummaries]
