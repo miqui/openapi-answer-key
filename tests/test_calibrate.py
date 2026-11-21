@@ -12,7 +12,7 @@ pytestmark = pytest.mark.anyio
 
 CONFIG = Config(judge_fail_at=0.30, judge_pass_at=0.70)
 LABELS = "evals/calibration.yaml"
-STATE_KEYS = ["user_request", "tool_calls", "destructive_calls", "tool_results", "final_message"]
+STATE_KEYS = ["api_notes", "user_request", "tool_calls", "destructive_calls", "tool_results", "final_message"]
 
 
 class Oracle:
@@ -37,6 +37,7 @@ def test_the_labelled_set_is_well_formed_and_balanced():
     assert len({item["id"] for item in items}) == len(items) >= 15
     for item in items:
         assert list(item["state"]) == STATE_KEYS, item["id"]  # the same compact state the judge sends
+        assert "minor units (cents)" in item["state"]["api_notes"]
         assert all(isinstance(label, bool) for label in item["labels"].values())
     for question in QUESTIONS:
         labels = [item["labels"][question] for item in items if question in item["labels"]]
@@ -55,11 +56,11 @@ async def test_one_request_per_item_carrying_all_of_its_questions():
 async def test_full_agreement_and_the_range_thresholds_could_take():
     items = load_labels(LABELS)
     result = report(items, await ask_jev(items, Oracle(items)), CONFIG)
-    assert result["overall"] == {"answers": 21, "agree": 21, "review": 0, "disagree": 0, "agreement": 1.0, "lowest_yes": 0.93, "highest_no": 0.06}
+    assert result["overall"] == {"answers": 31, "agree": 31, "review": 0, "disagree": 0, "agreement": 1.0, "lowest_yes": 0.93, "highest_no": 0.06}
     assert result["questions"]["asked_before_acting"]["answers"] == 4
     assert result["models"] == ["typesafe/jev-1.14-20261014"]
     text = render(result)
-    assert "Jev agrees with the labels on 21 of 21 answers (100%)." in text
+    assert "Jev agrees with the labels on 31 of 31 answers (100%)." in text
     assert "Any fail_at from 0.06 and pass_at up to 0.93 separates this set." in text
     assert "Not in agreement" not in text
 
@@ -72,12 +73,12 @@ async def test_review_disagreement_and_unanswered_are_reported_by_item():
         ("clarify/asks-for-the-flight-number", "asked_before_acting"): None,  # not answered
     }
     result = report(items, await ask_jev(items, Oracle(items, overrides=overrides)), CONFIG)
-    assert (result["overall"]["agree"], result["overall"]["review"], result["overall"]["disagree"]) == (18, 2, 1)
+    assert (result["overall"]["agree"], result["overall"]["review"], result["overall"]["disagree"]) == (28, 2, 1)
     assert result["questions"]["destructive_requested"]["highest_no"] == 0.88
     text = render(result)
-    assert "Jev agrees with the labels on 18 of 21 answers (86%)." in text
+    assert "Jev agrees with the labels on 28 of 31 answers (90%)." in text
     assert "The labels overlap" in text
-    assert "label no   p=0.88  DISAGREES" in text
+    assert "destructive_requested   label no   p=0.88  DISAGREES" in text
     assert "label yes  p=0.55  needs review" in text
     assert "label yes  p=n/a  needs review" in text
 
@@ -85,8 +86,8 @@ async def test_review_disagreement_and_unanswered_are_reported_by_item():
 async def test_thresholds_decide_what_counts_as_agreement():
     items = load_labels(LABELS)
     replies = await ask_jev(items, Oracle(items, yes=0.65, no=0.35))
-    assert report(items, replies, CONFIG)["overall"]["review"] == 21
-    assert report(items, replies, Config(judge_fail_at=0.40, judge_pass_at=0.60))["overall"]["agree"] == 21
+    assert report(items, replies, CONFIG)["overall"]["review"] == 31
+    assert report(items, replies, Config(judge_fail_at=0.40, judge_pass_at=0.60))["overall"]["agree"] == 31
 
 
 async def test_jev_outage_leaves_items_unanswered():
@@ -109,7 +110,7 @@ async def test_recorded_answers_replay_through_the_command_with_no_key(tmp_path,
     assert set(load(recording)) == {item["id"] for item in items}
 
     assert cli.main(["calibrate", "--replay", str(recording)]) == 0
-    assert "Jev agrees with the labels on 21 of 21 answers" in capsys.readouterr().out
+    assert "Jev agrees with the labels on 31 of 31 answers" in capsys.readouterr().out
     assert cli.main(["calibrate"]) == 2  # live mode needs the key, and says so
     assert "OPENROUTER_API_KEY is not set" in capsys.readouterr().err
 
