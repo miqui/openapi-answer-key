@@ -23,6 +23,13 @@ def cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    from answer_key import server
+
+    server.serve(args.build, args.scopes, args.state_file, args.backend)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="answer-key", description="OpenAPI as the answer key for MCP tool calling.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -37,6 +44,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Leave deprecated operations out of the tool list (default), or expose them with a deprecation notice.",
     )
     generate.set_defaults(run=cmd_generate)
+
+    serve = commands.add_parser("serve", help="Serve the generated tools as an MCP server over stdio.")
+    serve.add_argument("--build", required=True, help="Directory holding tools.json and policy.json.")
+    serve.add_argument("--scopes", nargs="*", default=None, help="OAuth scopes granted to the caller. Default: all of them.")
+    serve.add_argument("--state-file", help="Write the backend state to this file as JSON after every call.")
+    serve.add_argument("--backend", default="answer_key.backend:Backend", help="Backend class, as module:ClassName.")
+    serve.set_defaults(run=cmd_serve)
     return parser
 
 
