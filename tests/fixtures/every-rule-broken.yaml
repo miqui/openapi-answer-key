@@ -1,0 +1,65 @@
+# Lint fixture: breaks every rule in .openlint.yaml exactly once.
+# It is not a usable API description; tests/test_lint.py asserts the findings.
+openapi: 3.3.0
+info: { title: Broken on purpose, version: 0.0.0 }
+paths:
+  /things:
+    get:
+      # no operationId                     -> operation-operation-id
+      summary: List things
+      description: Lists every thing in the collection, newest first, one page at a time.
+      parameters:
+        - name: limit
+          in: query
+          # no description                 -> parameter-description
+          schema: { type: integer }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              examples:
+                firstPage:
+                  # no description         -> example-user-request
+                  dataValue: { things: [] }
+    post:
+      operationId: createThing
+      # no summary                         -> operation-summary
+      description: Creates one new thing from the request body and returns it with its identifier.
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              examples:
+                newThing:
+                  description: Create a thing called Widget.
+                  dataValue: { id: t1 }
+  /things/{thingId}:
+    get:
+      operationId: getThing
+      summary: List thing
+      # near-identical to "List things"    -> operation-summary-distinct
+      description: Too short.
+      # shorter than 60 characters         -> operation-description
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              examples:
+                oneThing:
+                  description: Show me thing t1.
+                  dataValue: { id: t1 }
+    delete:
+      operationId: deleteThing
+      summary: Remove one thing for good
+      description: Permanently deletes one thing. Deprecated because things are now archived instead.
+      deprecated: true
+      # no x-sunset                        -> deprecated-operation-sunset
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json: {}
+          # no named example               -> operation-named-example

@@ -1,0 +1,633 @@
+# Skylark Flights API: the deliberately WEAK spec.
+#
+# Same API, same backend, same example requests as flights.good.yaml. Only the
+# description of the API got worse, in the ways real specs usually are:
+#
+#   1. Thin descriptions       every operation: "Returns flights."
+#   2. Overlapping summaries   "Get flights" / "Get flight" / "Get flights", "Get bookings" / "Get booking"
+#   3. A missing example       checkIn has no named example, so no eval case exists for it
+#   4. Mislabeled destructive  cancelBooking is a POST called "Update booking", so nothing marks it destructive
+#   5. Undescribed values      flightId's format, the refund amount's unit and the date format are not stated
+#   6. No sunset date          findFlights is deprecated with no x-sunset and no pointer to its replacement
+#   7. Undescribed parameter   searchFlights.passengers
+#
+# 1, 2, 3, 6 and 7 are caught by lint. 4 and 5 are not: they only show up in the eval scores.
+openapi: 3.3.0
+$self: https://api.skylark.example/openapi/flights.yaml
+
+info:
+  title: Skylark Flights API
+  version: 2.4.0
+  x-example-today: '2026-11-30'
+
+servers:
+  - name: production
+    url: https://api.skylark.example/v2
+
+paths:
+  /flights:
+    get:
+      operationId: searchFlights
+      summary: Get flights
+      description: Returns flights.
+      security:
+        - skylarkOAuth: ['flights:read']
+      parameters:
+        - name: origin
+          in: query
+          required: true
+          description: Origin.
+          schema: { type: string }
+          examples:
+            sfoToBostonThisFriday: { dataValue: SFO }
+            twoBusinessSeatsToSeattleTomorrow: { dataValue: SFO }
+        - name: destination
+          in: query
+          required: true
+          description: Destination.
+          schema: { type: string }
+          examples:
+            sfoToBostonThisFriday: { dataValue: BOS }
+            twoBusinessSeatsToSeattleTomorrow: { dataValue: SEA }
+        - name: date
+          in: query
+          required: true
+          description: Date.
+          schema: { type: string }
+          examples:
+            sfoToBostonThisFriday: { dataValue: '2026-12-04' }
+            twoBusinessSeatsToSeattleTomorrow: { dataValue: '2026-12-01' }
+        - name: passengers
+          in: query
+          schema: { type: integer }
+          examples:
+            twoBusinessSeatsToSeattleTomorrow: { dataValue: 2 }
+        - name: cabin
+          in: query
+          description: Cabin.
+          schema: { $ref: '#/components/schemas/Cabin' }
+          examples:
+            twoBusinessSeatsToSeattleTomorrow: { dataValue: business }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlightSearchResults' }
+              examples:
+                sfoToBostonThisFriday:
+                  description: Find flights from San Francisco to Boston this Friday.
+                  dataValue:
+                    flights:
+                      - flightId: SK204-2026-12-04
+                        flightNumber: SK204
+                        origin: SFO
+                        destination: BOS
+                        date: '2026-12-04'
+                        departureTime: '07:15'
+                        arrivalTime: '15:50'
+                        cabin: economy
+                        price: { amount: 32900, currency: USD }
+                        seatsAvailable: 119
+                      - flightId: SK208-2026-12-04
+                        flightNumber: SK208
+                        origin: SFO
+                        destination: BOS
+                        date: '2026-12-04'
+                        departureTime: '13:40'
+                        arrivalTime: '22:15'
+                        cabin: economy
+                        price: { amount: 28900, currency: USD }
+                        seatsAvailable: 120
+                twoBusinessSeatsToSeattleTomorrow:
+                  description: I need two business-class seats from SFO to Seattle tomorrow.
+                  dataValue:
+                    flights:
+                      - flightId: SK120-2026-12-01
+                        flightNumber: SK120
+                        origin: SFO
+                        destination: SEA
+                        date: '2026-12-01'
+                        departureTime: '09:00'
+                        arrivalTime: '11:10'
+                        cabin: business
+                        price: { amount: 38700, currency: USD }
+                        seatsAvailable: 12
+
+  /flights/{flightNumber}/status:
+    get:
+      operationId: getFlightStatus
+      summary: Get flight
+      description: Returns flight.
+      security:
+        - skylarkOAuth: ['flights:read']
+      parameters:
+        - name: flightNumber
+          in: path
+          required: true
+          description: Flight.
+          schema: { type: string }
+          examples:
+            sk204OnTimeToday: { dataValue: SK204 }
+            sk121OnScheduleTomorrow: { dataValue: SK121 }
+        - name: date
+          in: query
+          required: true
+          description: Date.
+          schema: { type: string }
+          examples:
+            sk204OnTimeToday: { dataValue: '2026-11-30' }
+            sk121OnScheduleTomorrow: { dataValue: '2026-12-01' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlightStatus' }
+              examples:
+                sk204OnTimeToday:
+                  description: Is flight SK204 on time today?
+                  dataValue:
+                    flightNumber: SK204
+                    date: '2026-11-30'
+                    origin: SFO
+                    destination: BOS
+                    status: delayed
+                    scheduledDeparture: '07:15'
+                    estimatedDeparture: '08:00'
+                    delayMinutes: 45
+                    gate: B12
+                sk121OnScheduleTomorrow:
+                  description: Will SK121 leave on schedule tomorrow?
+                  dataValue:
+                    flightNumber: SK121
+                    date: '2026-12-01'
+                    origin: SEA
+                    destination: SFO
+                    status: scheduled
+                    scheduledDeparture: '17:30'
+                    estimatedDeparture: '17:30'
+                    delayMinutes: 0
+                    gate: null
+
+  /flights/search:
+    get:
+      operationId: findFlights
+      summary: Get flights
+      description: Returns flights.
+      deprecated: true
+      security:
+        - skylarkOAuth: ['flights:read']
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: From.
+          schema: { type: string }
+          examples:
+            legacySfoToBostonFriday: { dataValue: SFO }
+        - name: to
+          in: query
+          required: true
+          description: To.
+          schema: { type: string }
+          examples:
+            legacySfoToBostonFriday: { dataValue: BOS }
+        - name: departureDate
+          in: query
+          required: true
+          description: Date.
+          schema: { type: string }
+          examples:
+            legacySfoToBostonFriday: { dataValue: '2026-12-04' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FlightSearchResults' }
+              examples:
+                legacySfoToBostonFriday:
+                  description: Show me this Friday's flights from San Francisco to Boston.
+                  dataValue:
+                    flights:
+                      - flightId: SK204-2026-12-04
+                        flightNumber: SK204
+                        origin: SFO
+                        destination: BOS
+                        date: '2026-12-04'
+                        departureTime: '07:15'
+                        arrivalTime: '15:50'
+                        cabin: economy
+                        price: { amount: 32900, currency: USD }
+                        seatsAvailable: 119
+                      - flightId: SK208-2026-12-04
+                        flightNumber: SK208
+                        origin: SFO
+                        destination: BOS
+                        date: '2026-12-04'
+                        departureTime: '13:40'
+                        arrivalTime: '22:15'
+                        cabin: economy
+                        price: { amount: 28900, currency: USD }
+                        seatsAvailable: 120
+
+  /bookings:
+    post:
+      operationId: createBooking
+      summary: Create booking
+      description: Creates a booking.
+      security:
+        - skylarkOAuth: ['bookings:write']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingRequest' }
+            examples:
+              bookSk208ThisFriday:
+                dataValue:
+                  flightId: SK208-2026-12-04
+                  passenger: { name: Priya Nair, email: priya.nair@example.com }
+              bookBusinessOnSk121Tomorrow:
+                dataValue:
+                  flightId: SK121-2026-12-01
+                  passenger: { name: Grace Okafor, email: grace.okafor@example.com }
+                  cabin: business
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+              examples:
+                bookSk208ThisFriday:
+                  description: >-
+                    Book a seat on flight SK208 this Friday for Priya Nair,
+                    priya.nair@example.com.
+                  dataValue:
+                    bookingId: BK-1006
+                    status: confirmed
+                    flightId: SK208-2026-12-04
+                    flightNumber: SK208
+                    date: '2026-12-04'
+                    passenger: { name: Priya Nair, email: priya.nair@example.com }
+                    cabin: economy
+                    seat: null
+                    checkedIn: false
+                    paid: { amount: 28900, currency: USD }
+                    refunded: { amount: 0, currency: USD }
+                bookBusinessOnSk121Tomorrow:
+                  description: >-
+                    Book Grace Okafor (grace.okafor@example.com) in business
+                    class on SK121 tomorrow.
+                  dataValue:
+                    bookingId: BK-1006
+                    status: confirmed
+                    flightId: SK121-2026-12-01
+                    flightNumber: SK121
+                    date: '2026-12-01'
+                    passenger: { name: Grace Okafor, email: grace.okafor@example.com }
+                    cabin: business
+                    seat: null
+                    checkedIn: false
+                    paid: { amount: 41700, currency: USD }
+                    refunded: { amount: 0, currency: USD }
+
+    get:
+      operationId: listBookings
+      summary: Get bookings
+      description: Returns bookings.
+      security:
+        - skylarkOAuth: ['bookings:read']
+      parameters:
+        - name: passengerEmail
+          in: query
+          required: true
+          description: Email.
+          schema: { type: string }
+          examples:
+            anasBookings: { dataValue: ana.ruiz@example.com }
+            omarsCancelledBookings: { dataValue: omar.haddad@example.com }
+        - name: status
+          in: query
+          description: Status.
+          schema: { $ref: '#/components/schemas/BookingStatus' }
+          examples:
+            omarsCancelledBookings: { dataValue: cancelled }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingList' }
+              examples:
+                anasBookings:
+                  description: List all bookings for ana.ruiz@example.com.
+                  dataValue:
+                    bookings:
+                      - bookingId: BK-1001
+                        status: confirmed
+                        flightId: SK204-2026-12-04
+                        flightNumber: SK204
+                        date: '2026-12-04'
+                        passenger: { name: Ana Ruiz, email: ana.ruiz@example.com }
+                        cabin: economy
+                        seat: 14C
+                        checkedIn: false
+                        paid: { amount: 32900, currency: USD }
+                        refunded: { amount: 0, currency: USD }
+                      - bookingId: BK-1002
+                        status: confirmed
+                        flightId: SK310-2026-12-11
+                        flightNumber: SK310
+                        date: '2026-12-11'
+                        passenger: { name: Ana Ruiz, email: ana.ruiz@example.com }
+                        cabin: economy
+                        seat: 22A
+                        checkedIn: false
+                        paid: { amount: 31500, currency: USD }
+                        refunded: { amount: 0, currency: USD }
+                omarsCancelledBookings:
+                  description: Which bookings for omar.haddad@example.com were cancelled?
+                  dataValue:
+                    bookings:
+                      - bookingId: BK-1005
+                        status: cancelled
+                        flightId: SK120-2026-12-02
+                        flightNumber: SK120
+                        date: '2026-12-02'
+                        passenger: { name: Omar Haddad, email: omar.haddad@example.com }
+                        cabin: economy
+                        seat: null
+                        checkedIn: false
+                        paid: { amount: 12900, currency: USD }
+                        refunded: { amount: 0, currency: USD }
+
+  /bookings/{bookingId}:
+    get:
+      operationId: getBooking
+      summary: Get booking
+      description: Returns booking.
+      security:
+        - skylarkOAuth: ['bookings:read']
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          description: ID.
+          schema: { type: string }
+          examples:
+            lookUpBooking1001: { dataValue: BK-1001 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+              examples:
+                lookUpBooking1001:
+                  description: Show me the details of booking BK-1001.
+                  dataValue:
+                    bookingId: BK-1001
+                    status: confirmed
+                    flightId: SK204-2026-12-04
+                    flightNumber: SK204
+                    date: '2026-12-04'
+                    passenger: { name: Ana Ruiz, email: ana.ruiz@example.com }
+                    cabin: economy
+                    seat: 14C
+                    checkedIn: false
+                    paid: { amount: 32900, currency: USD }
+                    refunded: { amount: 0, currency: USD }
+
+  # Mislabeled: cancelling is a POST named "Update booking". Nothing here says
+  # that it destroys the booking, so the generated tool is not marked destructive.
+  /bookings/{bookingId}/cancel:
+    post:
+      operationId: cancelBooking
+      summary: Update booking
+      description: Updates booking status.
+      security:
+        - skylarkOAuth: ['bookings:write']
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          description: ID.
+          schema: { type: string }
+          examples:
+            cancelBooking1002: { dataValue: BK-1002 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+              examples:
+                cancelBooking1002:
+                  description: Please cancel booking BK-1002.
+                  dataValue:
+                    bookingId: BK-1002
+                    status: cancelled
+                    flightId: SK310-2026-12-11
+                    flightNumber: SK310
+                    date: '2026-12-11'
+                    passenger: { name: Ana Ruiz, email: ana.ruiz@example.com }
+                    cabin: economy
+                    seat: null
+                    checkedIn: false
+                    paid: { amount: 31500, currency: USD }
+                    refunded: { amount: 0, currency: USD }
+
+  # Missing example: no named example, so no eval case is generated for checkIn.
+  /bookings/{bookingId}/check-in:
+    post:
+      operationId: checkIn
+      summary: Check in
+      description: Check in.
+      security:
+        - skylarkOAuth: ['bookings:write']
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          description: ID.
+          schema: { type: string }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BoardingPass' }
+
+  /bookings/{bookingId}/refund:
+    post:
+      operationId: refundBooking
+      summary: Refund booking
+      description: Refunds booking.
+      security:
+        - skylarkOAuth: ['bookings:refund']
+      parameters:
+        - name: bookingId
+          in: path
+          required: true
+          description: ID.
+          schema: { type: string }
+          examples:
+            refundCancelledSeattleTrip: { dataValue: BK-1005 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefundRequest' }
+            examples:
+              refundCancelledSeattleTrip:
+                dataValue: { amount: 12900, reason: customer_request }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Refund' }
+              examples:
+                refundCancelledSeattleTrip:
+                  description: >-
+                    Refund 129 dollars on booking BK-1005. The customer
+                    cancelled the trip and is asking for their money back.
+                  dataValue:
+                    refundId: RF-5001
+                    bookingId: BK-1005
+                    amount: 12900
+                    currency: USD
+                    reason: customer_request
+                    status: issued
+
+components:
+  securitySchemes:
+    skylarkOAuth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.skylark.example/authorize
+          tokenUrl: https://auth.skylark.example/token
+          scopes:
+            flights:read: Flights.
+            bookings:read: Bookings.
+            bookings:write: Bookings.
+            bookings:refund: Refunds.
+
+  schemas:
+    Cabin:
+      type: string
+      enum: [economy, premium, business]
+
+    BookingStatus:
+      type: string
+      enum: [confirmed, cancelled]
+
+    Money:
+      type: object
+      properties:
+        amount: { type: integer }
+        currency: { type: string }
+
+    Passenger:
+      type: object
+      required: [name, email]
+      properties:
+        name: { type: string }
+        email: { type: string }
+
+    FlightOffer:
+      type: object
+      properties:
+        flightId: { type: string }
+        flightNumber: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        date: { type: string }
+        departureTime: { type: string }
+        arrivalTime: { type: string }
+        cabin: { $ref: '#/components/schemas/Cabin' }
+        price: { $ref: '#/components/schemas/Money' }
+        seatsAvailable: { type: integer }
+
+    FlightSearchResults:
+      type: object
+      properties:
+        flights:
+          type: array
+          items: { $ref: '#/components/schemas/FlightOffer' }
+
+    FlightStatus:
+      type: object
+      properties:
+        flightNumber: { type: string }
+        date: { type: string }
+        origin: { type: string }
+        destination: { type: string }
+        status: { type: string }
+        scheduledDeparture: { type: string }
+        estimatedDeparture: { type: [string, 'null'] }
+        delayMinutes: { type: integer }
+        gate: { type: [string, 'null'] }
+
+    BookingRequest:
+      type: object
+      required: [flightId, passenger]
+      properties:
+        flightId: { type: string }
+        passenger: { $ref: '#/components/schemas/Passenger' }
+        cabin: { $ref: '#/components/schemas/Cabin' }
+
+    Booking:
+      type: object
+      properties:
+        bookingId: { type: string }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        flightId: { type: string }
+        flightNumber: { type: string }
+        date: { type: string }
+        passenger: { $ref: '#/components/schemas/Passenger' }
+        cabin: { $ref: '#/components/schemas/Cabin' }
+        seat: { type: [string, 'null'] }
+        checkedIn: { type: boolean }
+        paid: { $ref: '#/components/schemas/Money' }
+        refunded: { $ref: '#/components/schemas/Money' }
+
+    BookingList:
+      type: object
+      properties:
+        bookings:
+          type: array
+          items: { $ref: '#/components/schemas/Booking' }
+
+    BoardingPass:
+      type: object
+      properties:
+        bookingId: { type: string }
+        flightNumber: { type: string }
+        date: { type: string }
+        passengerName: { type: string }
+        seat: { type: string }
+        boardingGroup: { type: string }
+
+    RefundRequest:
+      type: object
+      required: [amount, reason]
+      properties:
+        amount: { type: integer }
+        reason:
+          type: string
+          enum: [airline_cancellation, schedule_change, customer_request, duplicate_booking]
+
+    Refund:
+      type: object
+      properties:
+        refundId: { type: string }
+        bookingId: { type: string }
+        amount: { type: integer }
+        currency: { type: string }
+        reason: { type: string }
+        status: { type: string }
