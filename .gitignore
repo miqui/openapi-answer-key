@@ -1,0 +1,14 @@
+# Credentials: the real key lives only in .env
+.env
+
+# Tool environments
+.venv/
+node_modules/
+
+# Pipeline output (generated tools, cases, results, scorecards). Rebuilt by make.
+build/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
