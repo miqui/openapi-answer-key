@@ -241,9 +241,17 @@ def generate(spec: Spec, expose_deprecated: bool = False) -> dict[str, Any]:
             cases += golden_cases(op, tool)
     for case in cases:
         case["line"] = spec.line(case["source"])
+    info = spec.document["info"]
+    today = info.get("x-example-today")
     return {
-        "tools": {"spec": spec.path, "deprecated": "exposed" if expose_deprecated else "excluded", "tools": tools},
-        "cases": {"spec": spec.path, "today": spec.document["info"].get("x-example-today"), "cases": cases},
+        "tools": {
+            "spec": spec.path,
+            "api": {"title": info["title"], "version": info["version"]},
+            "today": today,
+            "deprecated": "exposed" if expose_deprecated else "excluded",
+            "tools": tools,
+        },
+        "cases": {"spec": spec.path, "today": today, "cases": cases},
         "policy": {"spec": spec.path, **build_policy(operations, spec)},
     }
 

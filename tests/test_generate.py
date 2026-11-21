@@ -10,17 +10,6 @@ from answer_key.generate import generate
 from answer_key.spec import Spec, SpecError
 
 GOOD = "specs/flights.good.yaml"
-WEAK = "specs/flights.weak.yaml"
-
-
-@pytest.fixture(scope="module")
-def good():
-    return generate(Spec(GOOD), expose_deprecated=True)
-
-
-@pytest.fixture(scope="module")
-def weak():
-    return generate(Spec(WEAK), expose_deprecated=True)
 
 
 def tools_by_name(artifacts):
