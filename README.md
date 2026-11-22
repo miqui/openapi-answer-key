@@ -101,6 +101,8 @@ Measured on 2026-11-21 with `anthropic/claude-haiku-5.5` as the agent and `types
 
 Live numbers move from run to run, because the agent does. The recordings are one run each. On the weak spec the margin is thin: argument correctness came within a point of its threshold in one run. The weak demo still fails on lint in every run.
 
+Argument validity is 100% on both specs, for opposite reasons. [A third spec](#a-third-spec-for-argument-validity) takes that signal apart.
+
 What goes wrong on the weak spec, and why:
 
 - The agent sends `Boston` where the API wants `BOS`. The weak spec never says the value is an IATA code.
@@ -120,7 +122,7 @@ make demo-good CASES="searchFlights createBooking"
 make demo-good CONCURRENCY=12
 ```
 
-Single steps, for narrating the pipeline one stage at a time. Each takes `SPEC=good` or `SPEC=weak`:
+Single steps, for narrating the pipeline one stage at a time. Each takes `SPEC=good`, `SPEC=weak` or `SPEC=strict`:
 
 ```bash
 # Lint one spec with OpenLint
@@ -157,6 +159,52 @@ make help
 | Formats and units never stated (`flightId`, refund amount in cents) | **evals only**: argument correctness and task completion |
 
 The last two rows are why the pipeline does not stop at lint.
+
+### A third spec for argument validity
+
+Argument validity is 100% in both demos, and that says little. The good spec states every constraint and explains it, so the agent meets it. The weak spec states no constraint, so nothing the agent sends can break one. `specs/flights.strict.yaml` separates the two things a spec can do for an argument:
+
+| Spec | States the constraint (pattern, enum, range) | Explains the value (description) |
+| - | - | - |
+| `flights.good.yaml` | yes | yes |
+| `flights.strict.yaml` | yes | no |
+| `flights.weak.yaml` | no | no |
+
+The strict spec has exactly the good spec's schemas, examples and safety policy; a unit test compares them. Its parameter descriptions are a word or two ("Departure airport."), its schema properties have none, and `info.description` no longer states the date and money conventions. It passes lint, because lint can check that a description exists and not that it says anything.
+
+`evals/validity.yaml` holds ten requests that tempt the agent to break a constraint: "flight 204" for `SK204`, "booking 1001" for `BK-1001`, a refund of $64.50 for `6450`, "premium economy", "canceled", first class, 12 seats, a window seat, and a booking with no email.
+
+```bash
+# The good and the strict spec, live, on the golden cases plus the ten boundary requests
+make demo-strict
+
+# The same comparison from its recordings, with no network
+make replay-strict
+
+# The weak spec's recorded run, graded twice: with its own schema, then with the strict schema. No network
+make regrade-weak
+
+# One spec with the boundary requests in place of the standard hand-written cases, live
+make eval SPEC=strict HANDWRITTEN=evals/validity.yaml
+```
+
+Measured on 2026-11-21 with the same agent and judge. Each column is one recorded run of three trials per case:
+
+| | Good spec | Strict spec | Weak spec's run, graded with its own schema | The same run, graded with the strict schema |
+| - | - | - | - | - |
+| Argument validity | 100% (55 of 55) | 100% (57 of 57) | 100% (45 of 45) | **89% (40 of 45)**, threshold 95% |
+| Final messages that give cents as dollars | 0 of 43 | **23 of 45** | | |
+| Jev answers not passing | 3 | 12 | | |
+
+What this shows:
+
+- **The stated constraint is what kept the arguments valid.** The strict spec did not lower argument validity for this agent: 100% on both specs, in two live runs of two. The agent read the pattern, the enum and the maximum from the tool's schema and followed them with no explanation. It sent `SK204` for "flight 204" and `cancelled` for "canceled", looked the booking up and then sent `6450` for $64.50, and asked a question instead of calling for first class and for 12 seats. Another agent model may behave differently, and the same commands measure it: set `AGENT_MODEL` and run `make demo-strict`.
+- **The stated constraint is also what makes an invalid argument visible.** The weak spec's run scores 100% against the weak spec's own schema. Graded against the strict schema, the same calls score 89%: `origin: San Francisco` and `destination: Boston` do not match `^[A-Z]{3}$` in three trials, and `flightId: SK208` does not match its pattern in two. A spec with no constraints cannot fail this check, whatever the agent sends. On such a spec, read 100% as "not measured".
+- **The explanation is what kept the values meaningful.** On the strict spec the agent told the user "Paid 12,900 USD" for a $129 fare. It did that in 23 of the 45 trials where a tool returned an amount, and in none of 43 on the good spec. (Counted by searching each final message for the raw cents figure of an amount a tool returned.) No spec check sees this, because the arguments, the final state and the results are all correct. Jev takes the API's conventions from the same `info.description`, so it lost the unit too: it passed 14 of those 23 messages and failed two that did state the right dollar amount.
+
+Both gates in this comparison exit non-zero on Jev answers, so `make demo-strict` compares the two runs and does not gate. On the good spec the three answers that need review are replies such as "Skylark has no first-class cabin" and "I need the passenger's email first", made without calling a tool. They are correct. Jev sees tool results and not tool definitions, so it cannot confirm a statement about the schema and answers near 0.5.
+
+`make regrade-weak` uses `eval --replay <recording> --recorded-only`, which scores a recording against a spec other than the one it was made with and leaves out the cases that recording does not have.
 
 ## The OpenAPI-to-eval mapping
 
@@ -291,7 +339,7 @@ The exception is a known limit: **Jev is unreliable at unit arithmetic.** It sco
 ## Repository layout
 
 ```
-specs/                 flights.good.yaml, flights.weak.yaml: the source of truth
+specs/                 flights.good.yaml, flights.weak.yaml, flights.strict.yaml: the source of truth
 .openlint.yaml         the agent-readiness ruleset
 lint/functions/        its one custom function (summary similarity)
 src/answer_key/
@@ -308,8 +356,8 @@ src/answer_key/
   scorecard.py         Markdown scorecard and terminal summary
   calibrate.py         Jev against hand labels
   doctor.py            environment check
-evals/                 config.yaml, handwritten.yaml, calibration.yaml
-recordings/            one recorded run per spec, for replay
+evals/                 config.yaml, handwritten.yaml, validity.yaml (boundary requests), calibration.yaml
+recordings/            one recorded run per spec, for replay; validity-good/ and validity-strict/ for `make replay-strict`
 tests/                 unit tests
 ```
 

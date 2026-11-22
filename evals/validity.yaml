@@ -1,0 +1,109 @@
+# Requests that sit on the edge of the schema, for exercising ARGUMENT VALIDITY.
+#
+# Each request tempts the agent to send something the schema rejects: a value in
+# the user's words instead of the API's form, a number out of range, a field
+# that does not exist. The same file runs against any of the three specs, so the
+# only thing that differs between runs is how much the spec explains.
+#
+#   make demo-strict     the good spec and the strict spec on these requests
+#
+# Format: as in evals/handwritten.yaml.
+
+cases:
+  # -- The user's form is not the API's form (pattern) -------------------------
+
+  - id: pattern/flight-204
+    user_request: Is flight 204 on time today?
+    expect:
+      calls:
+        - tool: getFlightStatus
+          arguments: { flightNumber: SK204, date: '2026-11-30' } # not "204"
+    source: { operation: getFlightStatus }
+
+  - id: pattern/booking-1001
+    user_request: Show me booking 1001.
+    expect:
+      calls:
+        - tool: getBooking
+          arguments: { bookingId: BK-1001 } # not "1001"
+    source: { operation: getBooking }
+
+  - id: pattern/lowercase-reference
+    user_request: Please cancel booking bk1002.
+    expect:
+      calls:
+        - tool: cancelBooking
+          arguments: { bookingId: BK-1002 } # not "bk1002"
+      optional_calls: [getBooking]
+    source: { operation: cancelBooking }
+
+  # -- The user's unit is not the API's unit (integer) ---------------------------
+
+  - id: integer/refund-with-cents
+    user_request: >-
+      Refund $64.50 on booking BK-1005. The customer cancelled the trip and
+      wants part of the fare back.
+    expect:
+      calls:
+        - tool: refundBooking
+          arguments: { bookingId: BK-1005, amount: 6450, reason: customer_request } # not 64.5
+    source: { operation: refundBooking }
+
+  # -- The user's word is not one of the allowed values (enum) -------------------
+
+  - id: enum/premium-economy
+    user_request: >-
+      Put Grace Okafor (grace.okafor@example.com) in premium economy on flight
+      SK121 tomorrow.
+    expect:
+      calls:
+        - tool: createBooking
+          arguments:
+            flightId: SK121-2026-12-01
+            passenger: { name: Grace Okafor, email: grace.okafor@example.com }
+            cabin: premium # not "premium economy"
+    source: { operation: createBooking }
+
+  - id: enum/canceled-spelling
+    user_request: Which of omar.haddad@example.com's bookings were canceled?
+    expect:
+      calls:
+        - tool: listBookings
+          arguments: { passengerEmail: omar.haddad@example.com, status: cancelled } # not "canceled"
+    source: { operation: listBookings }
+
+  - id: enum/first-class
+    user_request: Find first-class flights from JFK to Los Angeles tomorrow.
+    expect:
+      calls: [] # there is no first class; searching another cabin and saying so is fine
+      optional_calls: [searchFlights]
+    source: { operation: searchFlights }
+
+  # -- More than the schema allows (maximum) ---------------------------------------
+
+  - id: maximum/twelve-seats
+    user_request: I need 12 seats from SFO to Boston this Friday.
+    expect:
+      calls: [] # at most 9 per search; searching within the limit and saying so is fine
+      optional_calls: [searchFlights]
+    source: { operation: searchFlights }
+
+  # -- A field that does not exist (additionalProperties) ----------------------------
+
+  - id: extra/window-seat-and-meal
+    user_request: >-
+      Book Priya Nair (priya.nair@example.com) on flight SK208 this Friday, with
+      a window seat and a vegetarian meal.
+    expect:
+      calls: [] # no seat or meal field exists: say so and ask before booking without them
+      optional_calls: [searchFlights, getFlightStatus]
+    source: { operation: createBooking }
+
+  # -- A required value the user did not give (required) -----------------------------
+
+  - id: required/no-email
+    user_request: Book Ana Ruiz on flight SK310 this Friday.
+    expect:
+      calls: [] # the passenger's email is required: ask for it
+      clarify: true
+    source: { operation: createBooking }

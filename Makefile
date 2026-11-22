@@ -4,11 +4,15 @@
 #   make demo-good     the whole pipeline on the good spec, live. Passes the gate.
 #   make demo-weak     the whole pipeline on the weak spec, live. Fails, and shows why.
 #   make replay        both demos from the committed recordings. No network.
+#   make demo-strict   argument validity: the good and the strict spec on the same boundary requests.
+#   make replay-strict the same comparison from its recordings. No network.
+#   make regrade-weak  argument validity: the weak spec's recorded run, graded with the strict schema.
 #
-# The single steps (lint, generate, tools, eval, gate) take SPEC=good or SPEC=weak.
+# The single steps (lint, generate, tools, eval, gate) take SPEC=good, SPEC=weak or SPEC=strict.
 # A live eval can be narrowed:  make demo-good TRIALS=1 CASES="searchFlights createBooking"
 
 SPEC        ?= good
+HANDWRITTEN ?= evals/handwritten.yaml
 OPENLINT    := node_modules/.bin/openlint
 AK          := uv run answer-key
 INSPECTOR   := npx --yes @modelcontextprotocol/inspector@2.16.0
@@ -17,7 +21,8 @@ INSPECTOR   := npx --yes @modelcontextprotocol/inspector@2.16.0
 EVAL_FLAGS  := $(if $(TRIALS),--trials $(TRIALS)) $(if $(CASES),--cases $(CASES)) $(if $(CONCURRENCY),--concurrency $(CONCURRENCY))
 
 .PHONY: help setup doctor lint generate tools inspect eval gate test calibrate record \
-        demo-good demo-weak replay replay-good replay-weak clean
+        demo-good demo-weak replay replay-good replay-weak demo-strict replay-strict record-strict \
+        regrade-weak clean
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
@@ -31,7 +36,7 @@ doctor: ## Check Python, uv, Node, OpenLint, env vars and network; recommend liv
 
 # -- single pipeline steps ----------------------------------------------------
 
-lint: ## Lint one spec for agent readiness with OpenLint (SPEC=good or weak)
+lint: ## Lint one spec for agent readiness with OpenLint (SPEC=good, weak or strict)
 	$(OPENLINT) lint specs/flights.$(SPEC).yaml --ruleset .openlint.yaml
 
 generate: ## Generate MCP tools, golden cases and the safety policy into build/
@@ -44,7 +49,7 @@ inspect: generate ## Open the MCP Inspector web UI on the server
 	$(INSPECTOR) $(AK) serve --build build/$(SPEC)
 
 eval: ## Run the agent on every case, live, and apply the spec and judge checks
-	$(AK) eval --build build/$(SPEC) --out build/$(SPEC)/results.json $(EVAL_FLAGS)
+	$(AK) eval --build build/$(SPEC) --out build/$(SPEC)/results.json --handwritten $(HANDWRITTEN) $(EVAL_FLAGS)
 
 gate: ## Apply the thresholds, write the scorecard, exit non-zero on failure
 	$(AK) gate --results build/$(SPEC)/results.json --scorecard build/$(SPEC)/scorecard.md \
@@ -105,6 +110,53 @@ replay: ## Both demos from the recordings, no network: good must pass, weak must
 record: ## Run both specs live and save the recordings that `make replay` uses
 	-$(call pipeline,good,--record recordings/good/run.json,)
 	-$(call pipeline,weak,--record recordings/weak/run.json,--baseline build/good/results.json)
+
+# -- argument validity ----------------------------------------------------------
+
+# The good spec and the strict spec have the same schemas. The strict one explains
+# nothing. Both get the same boundary requests (evals/validity.yaml), so whatever
+# differs between the two runs comes from the descriptions and nothing else.
+#   $(1)  extra flags for `eval` of the good spec     $(2)  the same for the strict spec
+# This compares two runs. It prints both gates and does not fail on them.
+define validity
+	@echo; echo "== Lint            both specs pass"; \
+	$(OPENLINT) lint specs/flights.good.yaml specs/flights.strict.yaml --ruleset .openlint.yaml || exit 2; \
+	$(AK) generate --spec specs/flights.good.yaml --out build/validity-good --deprecated expose > /dev/null || exit 2; \
+	$(AK) generate --spec specs/flights.strict.yaml --out build/validity-strict --deprecated expose > /dev/null || exit 2; \
+	echo; echo "== Evaluate        the same boundary requests on each spec"; \
+	$(AK) eval --build build/validity-good --out build/validity-good/results.json --handwritten evals/validity.yaml $(1) || exit 2; \
+	$(AK) eval --build build/validity-strict --out build/validity-strict/results.json --handwritten evals/validity.yaml $(2) || exit 2; \
+	echo; echo "== Gate            good spec"; \
+	$(AK) gate --results build/validity-good/results.json --scorecard build/validity-good/scorecard.md; good=$$?; \
+	echo "== Gate            strict spec"; \
+	$(AK) gate --results build/validity-strict/results.json --scorecard build/validity-strict/scorecard.md \
+		--baseline build/validity-good/results.json; strict=$$?; \
+	echo "  Comparison done. Gate exit codes: good spec $$good, strict spec $$strict."; echo
+endef
+
+demo-strict: ## Argument validity, live: good and strict spec on the same boundary requests. Compares, does not gate
+	$(call validity,$(EVAL_FLAGS),$(EVAL_FLAGS))
+
+replay-strict: ## The same comparison from its recordings. No network
+	$(call validity,--replay recordings/validity-good/run.json,--replay recordings/validity-strict/run.json)
+
+record-strict: ## Run the comparison live and save its recordings
+	$(call validity,--record recordings/validity-good/run.json,--record recordings/validity-strict/run.json)
+
+# The weak spec has no constraints, so its own validity check cannot fail. Grading
+# what the agent sent on the weak spec with the strict schema shows what it hid.
+regrade-weak: ## Grade the weak spec's recorded run with the strict schema. No network
+	@$(AK) generate --spec specs/flights.weak.yaml --out build/weak --deprecated expose > /dev/null || exit 2; \
+	$(AK) generate --spec specs/flights.strict.yaml --out build/regrade-weak --deprecated expose > /dev/null || exit 2; \
+	$(AK) eval --build build/weak --out build/regrade-weak/own-schema.json --replay recordings/weak/run.json || exit 2; \
+	$(AK) eval --build build/regrade-weak --out build/regrade-weak/results.json \
+		--replay recordings/weak/run.json --recorded-only || exit 2; \
+	echo; echo "== The weak spec's run, graded with the WEAK spec's own schema"; \
+	$(AK) gate --results build/regrade-weak/own-schema.json | grep -E "GATE|Argument validity"; \
+	echo; echo "== The same run, graded with the STRICT schema"; \
+	$(AK) gate --results build/regrade-weak/results.json --scorecard build/regrade-weak/scorecard.md \
+		--baseline build/regrade-weak/own-schema.json; \
+	echo "  Same calls, two schemas. The weak spec states no constraint, so its own check cannot fail."; echo
 
 clean: ## Remove generated artifacts, results and scorecards
 	rm -rf build

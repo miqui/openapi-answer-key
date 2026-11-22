@@ -42,6 +42,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
             args.handwritten,
             load_config(args.config),
             replay=args.replay,
+            recorded_only=args.recorded_only,
             record=args.record,
             patterns=args.cases,
             trials=args.trials,
@@ -140,6 +141,11 @@ def build_parser() -> argparse.ArgumentParser:
     mode = evaluate.add_mutually_exclusive_group()
     mode.add_argument("--replay", metavar="FILE", help="Score this recording instead of calling the model. No network.")
     mode.add_argument("--record", metavar="FILE", help="Run live and save the raw trials to this file.")
+    evaluate.add_argument(
+        "--recorded-only",
+        action="store_true",
+        help="With --replay: skip cases the recording does not have. For grading a run against another spec.",
+    )
     evaluate.add_argument("--cases", nargs="+", metavar="TEXT", help="Only run cases whose id contains one of these.")
     evaluate.add_argument("--trials", type=int, help="Trials per case. Default: the config's value.")
     evaluate.add_argument("--concurrency", type=int, help="Trials running at once. Default: the config's value.")

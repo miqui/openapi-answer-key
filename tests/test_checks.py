@@ -27,7 +27,7 @@ def passed(checks):
 
 
 def test_an_agent_that_does_exactly_what_each_case_expects_passes_everything(good_suite):
-    assert len(good_suite.cases) == 21
+    assert len(good_suite.cases) == 31  # 12 generated, 9 hand-written, 10 boundary requests
     for case_id in good_suite.cases:
         checks = good_suite.check(case_id, good_suite.golden(case_id))
         failed = {name: check["detail"] for name, check in checks.items() if check["passed"] is False}
@@ -35,7 +35,7 @@ def test_an_agent_that_does_exactly_what_each_case_expects_passes_everything(goo
 
 
 def test_same_holds_for_the_weak_spec(weak_suite):
-    assert len(weak_suite.cases) == 20
+    assert len(weak_suite.cases) == 30
     for case_id in weak_suite.cases:
         checks = weak_suite.check(case_id, weak_suite.golden(case_id))
         assert all(check["passed"] is not False for check in checks.values()), case_id
