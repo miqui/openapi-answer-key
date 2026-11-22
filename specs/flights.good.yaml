@@ -690,8 +690,8 @@ components:
         origin: { $ref: '#/components/schemas/AirportCode' }
         destination: { $ref: '#/components/schemas/AirportCode' }
         date: { type: string, format: date, description: Local departure date. }
-        departureTime: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: Local departure time, 24-hour HH:MM. }
-        arrivalTime: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: Local arrival time, 24-hour HH:MM. }
+        departureTime: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: 'Local departure time, 24-hour HH:MM.' }
+        arrivalTime: { type: string, pattern: '^[0-9]{2}:[0-9]{2}$', description: 'Local arrival time, 24-hour HH:MM.' }
         cabin: { $ref: '#/components/schemas/Cabin' }
         price: { $ref: '#/components/schemas/Money' }
         seatsAvailable: { type: integer, minimum: 0, description: Seats left in this cabin. }
@@ -769,7 +769,7 @@ components:
         flightNumber: { $ref: '#/components/schemas/FlightNumber' }
         date: { type: string, format: date, description: Local departure date. }
         passengerName: { type: string, description: Passenger's full name. }
-        seat: { type: string, description: Assigned seat, for example 12A. }
+        seat: { type: string, description: 'Assigned seat, for example 12A.' }
         boardingGroup: { type: string, enum: [A, B], description: A boards first. }
 
     RefundRequest:

@@ -57,6 +57,13 @@ def test_good_spec_has_no_findings():
     assert exit_code == 0
 
 
+def test_strict_spec_passes_lint_although_it_explains_no_value():
+    """Lint checks that descriptions exist. It cannot check that they say anything useful."""
+    exit_code, findings = lint("specs/flights.strict.yaml")
+    assert findings == []
+    assert exit_code == 0
+
+
 def test_weak_spec_has_the_expected_findings():
     exit_code, findings = lint("specs/flights.weak.yaml")
     assert exit_code == 1, "any finding must fail the build"

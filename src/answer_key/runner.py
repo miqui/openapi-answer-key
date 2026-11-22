@@ -206,12 +206,20 @@ def save_recording(path: str | Path, meta: dict[str, Any], records: list[dict[st
     Path(path).write_text(json.dumps({"meta": meta, "trials": records}, indent=1) + "\n")
 
 
-def load_recording(path: str | Path, cases: list[dict[str, Any]], trials: int | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The recorded trials for `cases`, in case order. Fails if a case was never recorded."""
+def load_recording(
+    path: str | Path, cases: list[dict[str, Any]], trials: int | None, recorded_only: bool = False
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The recorded trials for `cases`, in case order. Fails if a case was never recorded.
+
+    With `recorded_only`, cases the recording does not have are left out instead.
+    That is for grading a run against a different spec than the one it was made with.
+    """
     recording = json.loads(Path(path).read_text())
     by_case: dict[str, list[dict[str, Any]]] = {}
     for record in recording["trials"]:
         by_case.setdefault(record["case_id"], []).append(record)
+    if recorded_only:
+        cases = [case for case in cases if case["id"] in by_case]
     missing = [case["id"] for case in cases if case["id"] not in by_case]
     if missing:
         raise ValueError(

@@ -16,6 +16,11 @@ def weak():
     return generate(Spec("specs/flights.weak.yaml"), expose_deprecated=True)
 
 
+@pytest.fixture(scope="session")
+def strict():
+    return generate(Spec("specs/flights.strict.yaml"), expose_deprecated=True)
+
+
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
@@ -41,6 +46,8 @@ class Suite:
         self.tools = {tool["name"]: tool for tool in artifacts["tools"]["tools"]}
         self.policy = artifacts["policy"]
         self.cases = {case["id"]: case for case in load_cases(build_dir, "evals/handwritten.yaml")}
+        # The boundary requests of evals/validity.yaml, available to `act` and `check` like any other case.
+        self.cases.update({c["id"]: c for c in load_cases(build_dir, "evals/validity.yaml") if c["kind"] == "handwritten"})
 
     def act(self, case_id, calls):
         """The trial record of an agent that makes exactly these (tool, arguments) calls.
@@ -79,6 +86,11 @@ def good_suite(good, tmp_path_factory):
 @pytest.fixture(scope="session")
 def weak_suite(weak, tmp_path_factory):
     return Suite(weak, tmp_path_factory.mktemp("weak"))
+
+
+@pytest.fixture(scope="session")
+def strict_suite(strict, tmp_path_factory):
+    return Suite(strict, tmp_path_factory.mktemp("strict"))
 
 
 def results_for(suite, behaviours=None, judge=None, trials=2, errors=()):

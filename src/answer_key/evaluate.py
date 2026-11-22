@@ -29,6 +29,7 @@ async def evaluate(
     config: Config,
     *,
     replay: str | None = None,
+    recorded_only: bool = False,
     record: str | None = None,
     patterns: list[str] | None = None,
     trials: int | None = None,
@@ -45,7 +46,9 @@ async def evaluate(
         raise ValueError(f"No case id contains any of {patterns}.")
 
     if replay:
-        recorded, records = runner.load_recording(replay, cases, trials)
+        recorded, records = runner.load_recording(replay, cases, trials, recorded_only)
+        recorded_ids = {record["case_id"] for record in records}
+        cases = [case for case in cases if case["id"] in recorded_ids]
         meta = {**recorded, "mode": "replay", "recording": replay}
     else:
         per_case = trials or config.trials
