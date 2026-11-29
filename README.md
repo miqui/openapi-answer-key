@@ -30,6 +30,8 @@ specs/flights.good.yaml
 | Evaluate | `cases.json`, `evals/handwritten.yaml` | `build/<spec>/results.json` |
 | Gate | `results.json`, `evals/config.yaml` | `build/<spec>/scorecard.md`, exit code |
 
+The same flow as a diagram, with every file and how a trial runs: [`docs/pipeline-flow.drawio`](docs/pipeline-flow.drawio). Open it with [draw.io](https://www.drawio.com), in the desktop app or the browser.
+
 ## Setup (macOS)
 
 You need [Homebrew](https://brew.sh). Everything runs locally. The only cloud service is OpenRouter, and only in live mode.
@@ -359,6 +361,7 @@ src/answer_key/
 evals/                 config.yaml, handwritten.yaml, validity.yaml (boundary requests), calibration.yaml
 recordings/            one recorded run per spec, for replay; validity-good/ and validity-strict/ for `make replay-strict`
 tests/                 unit tests
+docs/                  pipeline-flow.drawio: the general flow as a draw.io diagram
 LICENSE                the MIT License
 ```
 
