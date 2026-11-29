@@ -30,7 +30,16 @@ specs/flights.good.yaml
 | Evaluate | `cases.json`, `evals/handwritten.yaml` | `build/<spec>/results.json` |
 | Gate | `results.json`, `evals/config.yaml` | `build/<spec>/scorecard.md`, exit code |
 
-The same flow as a diagram, with every file and how a trial runs: [`docs/pipeline-flow.drawio`](docs/pipeline-flow.drawio). Open it with [draw.io](https://www.drawio.com), in the desktop app or the browser.
+The same flow as a diagram, with every file and how a trial runs. Click it for the full size.
+
+![The general flow, left to right: the OpenAPI document, lint, generate, serve, evaluate, gate](docs/pipeline-flow.png)
+
+The picture is exported from [`docs/pipeline-flow.drawio`](docs/pipeline-flow.drawio). Edit that file with [draw.io](https://www.drawio.com), then export it again:
+
+```bash
+# Export the diagram to docs/pipeline-flow.png at twice its size. Needs the draw.io desktop app (brew install --cask drawio)
+drawio --export --format png --scale 2 --border 20 --output docs/pipeline-flow.png docs/pipeline-flow.drawio
+```
 
 ## Setup (macOS)
 
@@ -361,7 +370,7 @@ src/answer_key/
 evals/                 config.yaml, handwritten.yaml, validity.yaml (boundary requests), calibration.yaml
 recordings/            one recorded run per spec, for replay; validity-good/ and validity-strict/ for `make replay-strict`
 tests/                 unit tests
-docs/                  pipeline-flow.drawio: the general flow as a draw.io diagram
+docs/                  pipeline-flow.drawio: the general flow as a draw.io diagram; pipeline-flow.png: its export
 LICENSE                the MIT License
 ```
 
