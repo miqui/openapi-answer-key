@@ -359,6 +359,7 @@ src/answer_key/
 evals/                 config.yaml, handwritten.yaml, validity.yaml (boundary requests), calibration.yaml
 recordings/            one recorded run per spec, for replay; validity-good/ and validity-strict/ for `make replay-strict`
 tests/                 unit tests
+LICENSE                the MIT License
 ```
 
 ## Tests and CI
@@ -377,3 +378,7 @@ make test
 - **Jev endpoint.** `src/answer_key/jev.py` posts to `https://openrouter.ai/api/v1/systemone`. OpenRouter also serves Jev on `/api/alpha/decisions` with the same request and response, and marks that one alpha. `JEV_URL` is the only place the route appears.
 - **Jev is not a chat model.** It does not work with the chat completions endpoint or chat SDKs, which is why it has its own client. `AGENT_MODEL` must be a chat model with tool calling; `make doctor` checks that.
 - **One borderline Jev answer fails the gate.** That is by design: "needs review" is a failure. A live run has about 75 Jev answers, so keep `make replay` ready on stage.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
